@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Aligner Tracker</title>
+  <meta name="description" content="Track aligner wear time, breaks and set changes." />
+  <meta name="theme-color" content="#5b6cf0" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Aligners" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="toasts" aria-live="polite"></div>
+
+  <!-- ================= SETUP ================= -->
+  <section id="screen-setup" class="setup hidden">
+    <div class="setup-card">
+      <a href="../" class="back-link">‹ Hub</a>
+      <div class="setup-logo"><img src="icon.svg" alt="" /></div>
+      <h1>Aligner Tracker</h1>
+      <p class="sub">Tell me where you are in your treatment. You can change all of this later in Settings.</p>
+      <form id="setup-form" autocomplete="off">
+        <div class="field-row">
+          <label class="field">Current set
+            <input id="su-set" type="number" inputmode="numeric" min="1" max="200" value="1" required />
+          </label>
+          <label class="field">Total sets
+            <input id="su-total" type="number" inputmode="numeric" min="1" max="200" value="20" required />
+          </label>
+        </div>
+        <label class="field">Which day of this set are you on today?
+          <input id="su-day" type="number" inputmode="numeric" min="1" max="60" value="1" required />
+          <small>Day 1 is the day you put this set in.</small>
+        </label>
+        <div class="field-row">
+          <label class="field">Days per set
+            <input id="su-days" type="number" inputmode="numeric" min="1" max="60" value="10" required />
+          </label>
+          <label class="field">Daily goal (hours)
+            <input id="su-target" type="number" inputmode="decimal" min="1" max="24" step="0.5" value="21" required />
+          </label>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Start tracking</button>
+        <p class="fine">Today counts as worn since midnight. If you already took them out today, add those breaks afterwards.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================= APP ================= -->
+  <div id="app" class="hidden">
+    <header class="top">
+      <a href="../" class="icon-btn" title="Back to hub" aria-label="Back to hub">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </a>
+      <div class="top-title">
+        <h1>Aligner Tracker</h1>
+        <p id="top-sub">…</p>
+      </div>
+      <button id="btn-bell" class="icon-btn" title="Notifications" aria-label="Notifications">
+        <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 003.4 0"/></svg>
+        <span id="bell-dot" class="bell-dot hidden"></span>
+      </button>
+    </header>
+
+    <main>
+      <!-- ============ TODAY ============ -->
+      <section id="view-today" class="view">
+        <div id="stale-banner" class="banner hidden">
+          <p id="stale-text"></p>
+          <div class="banner-actions">
+            <button class="btn btn-small btn-primary" id="stale-resume">Resume now</button>
+            <button class="btn btn-small btn-ghost" id="stale-edit">I put them back earlier</button>
+          </div>
+        </div>
+
+        <div id="notify-banner" class="banner banner-soft hidden">
+          <p>Turn on notifications to get a reminder when your aligners have been out for <span id="nb-mins">30</span> minutes.</p>
+          <div class="banner-actions">
+            <button class="btn btn-small btn-primary" id="nb-enable">Turn on</button>
+            <button class="btn btn-small btn-ghost" id="nb-dismiss">Not now</button>
+          </div>
+        </div>
+
+        <div class="hero" id="hero">
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 200 200">
+              <circle class="ring-bg" cx="100" cy="100" r="86" />
+              <circle class="ring-fg" id="ring-fg" cx="100" cy="100" r="86" />
+            </svg>
+            <div class="ring-center">
+              <p class="ring-label" id="ring-label">Worn today</p>
+              <p class="ring-value" id="ring-value">0h 0m</p>
+              <p class="ring-goal" id="ring-goal">goal 21h</p>
+            </div>
+          </div>
+
+          <div class="state-chip" id="state-chip"><span class="dot"></span><span id="state-text">Wearing</span></div>
+
+          <button id="btn-toggle" class="big-btn">Take a break</button>
+
+          <div id="break-panel" class="break-panel hidden">
+            <p class="panel-label">Reason</p>
+            <div id="reason-chips" class="chips"></div>
+            <p class="panel-label">Took them out earlier?</p>
+            <div class="chips">
+              <button class="chip" data-earlier="5">−5 min</button>
+              <button class="chip" data-earlier="10">−10 min</button>
+              <button class="chip" data-earlier="15">−15 min</button>
+              <button class="chip chip-ghost" id="btn-discard">Undo break</button>
+            </div>
+          </div>
+
+          <p id="hint" class="hint"></p>
+        </div>
+
+        <div class="card" id="set-card">
+          <div class="card-head">
+            <h2 id="set-title">Set 1</h2>
+            <span id="set-day" class="badge">Day 1 of 10</span>
+          </div>
+          <div id="set-dots" class="dots"></div>
+          <p id="set-line" class="set-line"></p>
+          <p id="set-extra" class="set-extra hidden"></p>
+          <div class="set-actions">
+            <button id="btn-switch" class="btn btn-primary btn-block hidden">Switch to set 2</button>
+            <button id="btn-switch-early" class="link-btn">Switch early</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Treatment</h2>
+            <span id="tr-pct" class="badge">0%</span>
+          </div>
+          <div class="progress"><div id="tr-bar"></div></div>
+          <p id="tr-line" class="set-line"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Today's breaks</h2>
+            <button id="btn-add-break" class="btn btn-small btn-ghost">+ Add missed break</button>
+          </div>
+          <div id="today-breaks" class="list"></div>
+        </div>
+      </section>
+
+      <!-- ============ HISTORY ============ -->
+      <section id="view-history" class="view hidden">
+        <div class="stats-grid">
+          <div class="stat"><p>7-day average</p><h3 id="st-avg">–</h3></div>
+          <div class="stat"><p>Goal met (7 days)</p><h3 id="st-met">–</h3></div>
+          <div class="stat"><p>Current streak</p><h3 id="st-streak">–</h3></div>
+          <div class="stat"><p>Breaks per day</p><h3 id="st-breaks">–</h3></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Last 14 days</h2><span class="muted" id="chart-goal">goal 21h</span></div>
+          <div id="chart" class="chart"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Break time by reason</h2><span class="muted">7 days</span></div>
+          <div id="reasons" class="reasons"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Sets</h2></div>
+          <div id="set-history" class="list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Break log</h2><span class="muted">7 days</span></div>
+          <div id="break-log"></div>
+        </div>
+      </section>
+
+      <!-- ============ SETTINGS ============ -->
+      <section id="view-settings" class="view hidden">
+        <div class="card">
+          <div class="card-head"><h2>Current set</h2></div>
+          <form id="form-current" class="form" autocomplete="off">
+            <div class="field-row">
+              <label class="field">Set number <input id="cs-set" type="number" min="1" max="200" required /></label>
+              <label class="field">Day today <input id="cs-day" type="number" min="1" max="60" required /></label>
+            </div>
+            <button class="btn btn-outline btn-block" type="submit">Correct current set</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Plan</h2></div>
+          <form id="form-plan" class="form" autocomplete="off">
+            <div class="field-row">
+              <label class="field">Total sets <input id="pl-total" type="number" min="1" max="200" required /></label>
+              <label class="field">Days per set <input id="pl-days" type="number" min="1" max="60" required /></label>
+            </div>
+            <div class="field-row">
+              <label class="field">Daily goal (h) <input id="pl-target" type="number" min="1" max="24" step="0.5" required /></label>
+              <label class="field">Grace (min) <input id="pl-grace" type="number" min="0" max="180" step="5" required /></label>
+            </div>
+            <label class="field">When is a set done?
+              <select id="pl-rule">
+                <option value="daily">Strict: every day must reach the goal</option>
+                <option value="total">Flexible: total hours across the set</option>
+              </select>
+              <small id="rule-help"></small>
+            </label>
+            <button class="btn btn-outline btn-block" type="submit">Save plan</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Notifications</h2><span id="nt-status" class="badge">–</span></div>
+          <form id="form-notify" class="form" autocomplete="off">
+            <div class="field-row">
+              <label class="field">First reminder after (min) <input id="nt-first" type="number" min="5" max="240" step="5" required /></label>
+              <label class="field">Then repeat every (min) <input id="nt-repeat" type="number" min="5" max="120" step="5" required /></label>
+            </div>
+            <label class="switch-row"><input id="nt-on" type="checkbox" /> <span>Send reminders</span></label>
+            <div class="btn-row">
+              <button class="btn btn-outline grow" type="submit">Save</button>
+              <button class="btn btn-ghost grow" type="button" id="nt-test">Send test</button>
+            </div>
+            <button class="btn btn-primary btn-block hidden" type="button" id="nt-enable">Allow notifications</button>
+            <p class="fine" id="nt-help"></p>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Calendar</h2></div>
+          <p class="fine">Download your set-change dates as a calendar file. Your calendar app will remind you even when this app is closed. Download it again if your dates change.</p>
+          <button class="btn btn-outline btn-block" id="btn-ics">Download calendar (.ics)</button>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Your data</h2></div>
+          <p class="fine">Everything is stored only on this device. Make a backup before you switch phones or clear browser data.</p>
+          <div class="btn-row">
+            <button class="btn btn-outline grow" id="btn-export">Export backup</button>
+            <button class="btn btn-outline grow" id="btn-import">Import backup</button>
+          </div>
+          <input id="import-file" type="file" accept="application/json,.json" class="hidden" />
+          <button class="btn btn-danger-ghost btn-block" id="btn-reset">Erase all data</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-view="today">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Today</span>
+      </button>
+      <button class="nav-btn" data-view="history">
+        <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>History</span>
+      </button>
+      <button class="nav-btn" data-view="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg><span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ============ BREAK EDIT SHEET ============ -->
+  <div id="modal-break" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 id="mb-title">Edit break</h2>
+        <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <form id="break-form" class="form" autocomplete="off">
+        <label class="field">Taken out <input id="mb-start" type="datetime-local" required /></label>
+        <label class="field">Put back in <input id="mb-end" type="datetime-local" />
+          <small id="mb-end-help">Leave empty if they are still out.</small>
+        </label>
+        <p class="panel-label">Reason</p>
+        <div id="mb-reasons" class="chips"></div>
+        <p id="mb-error" class="error hidden"></p>
+        <div class="btn-row">
+          <button type="button" id="mb-delete" class="btn btn-danger-ghost">Delete</button>
+          <button type="submit" class="btn btn-primary grow">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ SWITCH SET SHEET ============ -->
+  <div id="modal-switch" class="modal hidden">
+    <div class="modal-backdrop" data-close></div>
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 id="ms-title">Switch to set 2</h2>
+        <button class="icon-btn" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <p id="ms-summary" class="sheet-text"></p>
+      <p id="ms-warning" class="warn hidden"></p>
+      <p class="panel-label">New set's Day 1 is</p>
+      <div class="chips" id="ms-start">
+        <button type="button" class="chip" data-start="today">Today</button>
+        <button type="button" class="chip" data-start="tomorrow">Tomorrow</button>
+      </div>
+      <p class="fine">Switching at night? Pick "Tomorrow" so tonight doesn't count as a short Day 1.</p>
+      <button id="ms-confirm" class="btn btn-primary btn-block">Switch set</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

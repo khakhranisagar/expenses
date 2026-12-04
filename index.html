@@ -2,295 +2,117 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <title>FamilySplit</title>
-  <meta name="description" content="Share expenses with your family. Splitwise-style, powered by a Google Sheet." />
-  <meta name="theme-color" content="#1cc29f" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="FamilySplit" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231cc29f'/%3E%3Ctext x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='Arial'%3E%E2%82%B9%3C/text%3E%3C/svg%3E" />
-
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Family Hub</title>
+  <meta name="description" content="Small everyday tools for the family." />
+  <meta name="theme-color" content="#1b2733" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%231b2733'/%3E%3Ctext x='50' y='66' font-size='48' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3EH%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- Libraries: Chart.js (stats), canvas-confetti (settle celebration), Lucide (icons) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.2/confetti.browser.min.js" defer></script>
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
-
-  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root {
+      --bg: #f4f6f8; --surface: #fff; --text: #1b2733; --text-2: #66737f; --border: #e4e9ee;
+      --shadow: 0 2px 12px rgba(16,36,50,.08); --shadow-lg: 0 12px 32px rgba(16,36,50,.14);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0f1419; --surface: #1a2129; --text: #e8edf2; --text-2: #8b98a5; --border: #2a333d;
+              --shadow: 0 2px 12px rgba(0,0,0,.35); --shadow-lg: 0 12px 32px rgba(0,0,0,.5); }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text);
+           min-height: 100vh; -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: calc(32px + env(safe-area-inset-top, 0px)) 20px 40px; }
+    header { margin-bottom: 28px; }
+    .hello { color: var(--text-2); font-size: .95rem; font-weight: 500; }
+    h1 { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; margin-top: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card { display: flex; flex-direction: column; gap: 14px; background: var(--surface); border: 1px solid var(--border);
+            border-radius: 20px; padding: 20px; box-shadow: var(--shadow); text-decoration: none; color: inherit;
+            transition: transform .15s ease, box-shadow .15s ease; animation: rise .35s ease both; }
+    .card:nth-child(2) { animation-delay: .05s; } .card:nth-child(3) { animation-delay: .1s; }
+    a.card:hover { transform: translateY(-3px); box-shadow: var(--shadow-lg); }
+    a.card:active { transform: scale(.98); }
+    .icon { width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center;
+            font-size: 1.6rem; color: #fff; font-weight: 700; }
+    .card h2 { font-size: 1.15rem; font-weight: 700; }
+    .card p { color: var(--text-2); font-size: .9rem; line-height: 1.45; margin-top: 4px; }
+    .status { margin-top: auto; font-size: .82rem; font-weight: 600; padding: 7px 11px; border-radius: 10px;
+              align-self: flex-start; background: var(--bg); color: var(--text-2); }
+    .status.on { background: rgba(28,194,159,.14); color: #129b7e; }
+    .status.off { background: rgba(255,101,47,.14); color: #e0521f; }
+    .soon { opacity: .6; border-style: dashed; box-shadow: none; }
+    .soon .icon { background: var(--border); color: var(--text-2); }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  </style>
 </head>
 <body>
-
-  <!-- Toasts -->
-  <div id="toasts" aria-live="polite"></div>
-
-  <!-- Global loading overlay -->
-  <div id="loader" class="loader hidden">
-    <div class="spinner"></div>
-    <p id="loader-text">Loading…</p>
-  </div>
-
-  <!-- ============ LOGIN / ONBOARDING ============ -->
-  <section id="screen-login" class="screen-login hidden">
-    <div class="login-card animate-pop">
-      <div class="login-logo">₹</div>
-      <h1 id="login-title">FamilySplit</h1>
-      <p class="login-sub">Share expenses with your family. No accounts, just your name.</p>
-
-      <div id="login-members-wrap" class="hidden">
-        <p class="login-label">Who are you?</p>
-        <div id="login-members" class="member-chips"></div>
-        <div class="login-divider"><span>or join as someone new</span></div>
-      </div>
-
-      <form id="login-form" autocomplete="off">
-        <input id="login-name" type="text" maxlength="30" placeholder="Enter your name" required />
-        <button type="submit" class="btn btn-primary btn-block">
-          Continue <i data-lucide="arrow-right"></i>
-        </button>
-      </form>
-      <p id="login-error" class="login-error hidden"></p>
-    </div>
-  </section>
-
-  <!-- ============ MAIN APP ============ -->
-  <div id="app" class="hidden">
-
-    <header class="app-header">
-      <div class="header-left">
-        <div class="header-avatar" id="header-avatar">S</div>
-        <div>
-          <h1 id="group-name">Family Expenses</h1>
-          <p id="header-sub" class="header-sub">Loading…</p>
-        </div>
-      </div>
-      <div class="header-actions">
-        <button id="btn-install" class="icon-btn hidden" title="Install app"><i data-lucide="download"></i></button>
-        <button id="btn-refresh" class="icon-btn" title="Refresh"><i data-lucide="refresh-cw"></i></button>
-        <button id="btn-logout" class="icon-btn" title="Switch user"><i data-lucide="log-out"></i></button>
-      </div>
+  <div class="wrap">
+    <header>
+      <p class="hello" id="hello">Hello</p>
+      <h1>Family Hub</h1>
     </header>
 
-    <!-- Pull to refresh indicator -->
-    <div id="ptr" class="ptr"><i data-lucide="arrow-down"></i><span>Pull to refresh</span></div>
+    <main class="grid">
+      <a class="card" href="expenses/">
+        <div class="icon" style="background:#1cc29f">₹</div>
+        <div>
+          <h2>FamilySplit</h2>
+          <p>Share expenses with the family, split bills and settle up.</p>
+        </div>
+        <span class="status" id="status-expenses">Open</span>
+      </a>
 
-    <main id="main">
+      <a class="card" href="aligners/">
+        <div class="icon" style="background:#5b6cf0">🦷</div>
+        <div>
+          <h2>Aligner Tracker</h2>
+          <p>Track wear time and breaks, and know when to switch sets.</p>
+        </div>
+        <span class="status" id="status-aligners">Set up</span>
+      </a>
 
-      <!-- ===== DASHBOARD ===== -->
-      <section id="view-dashboard" class="view">
-        <div class="balance-hero" id="balance-hero">
-          <p class="hero-label">Total balance</p>
-          <h2 id="hero-amount">₹0</h2>
-          <p id="hero-status" class="hero-status">All settled up 🎉</p>
-          <div class="hero-pills">
-            <div class="pill pill-green"><span>You are owed</span><strong id="hero-owed">₹0</strong></div>
-            <div class="pill pill-red"><span>You owe</span><strong id="hero-owe">₹0</strong></div>
-          </div>
+      <div class="card soon">
+        <div class="icon">+</div>
+        <div>
+          <h2>More coming</h2>
+          <p>New tools will show up here.</p>
         </div>
-
-        <div class="section-head">
-          <h3>Your balances</h3>
-          <button id="btn-settle" class="btn btn-small btn-outline"><i data-lucide="handshake"></i> Settle up</button>
-        </div>
-        <div id="my-balances" class="card-list"></div>
-
-        <div class="section-head">
-          <h3>Group debts <span class="muted">(simplified)</span></h3>
-        </div>
-        <div id="group-debts" class="card-list"></div>
-
-        <div class="section-head">
-          <h3>Members</h3>
-        </div>
-        <div id="members-list" class="card-list"></div>
-      </section>
-
-      <!-- ===== ACTIVITY ===== -->
-      <section id="view-activity" class="view hidden">
-        <div class="activity-toolbar">
-          <div class="search-box">
-            <i data-lucide="search"></i>
-            <input id="search-input" type="search" placeholder="Search expenses…" />
-          </div>
-          <select id="filter-member" class="select-inline" title="Filter by member"></select>
-        </div>
-        <div id="expense-list"></div>
-      </section>
-
-      <!-- ===== STATS ===== -->
-      <section id="view-stats" class="view hidden">
-        <div class="stats-toolbar">
-          <select id="stats-month" class="select-inline"></select>
-        </div>
-        <div class="stats-cards">
-          <div class="stat-card"><p>Total spend</p><h3 id="stat-total">₹0</h3></div>
-          <div class="stat-card"><p>Your share</p><h3 id="stat-mine">₹0</h3></div>
-          <div class="stat-card"><p>Expenses</p><h3 id="stat-count">0</h3></div>
-          <div class="stat-card"><p>Biggest</p><h3 id="stat-biggest">₹0</h3></div>
-        </div>
-        <div class="chart-card">
-          <h3>By category</h3>
-          <div class="chart-wrap"><canvas id="chart-category"></canvas></div>
-        </div>
-        <div class="chart-card">
-          <h3>Paid by member</h3>
-          <div class="chart-wrap"><canvas id="chart-member"></canvas></div>
-        </div>
-      </section>
+      </div>
     </main>
-
-    <!-- FAB -->
-    <button id="fab" class="fab" title="Add expense"><i data-lucide="plus"></i></button>
-
-    <!-- Bottom nav -->
-    <nav class="bottom-nav">
-      <button class="nav-btn active" data-view="dashboard"><i data-lucide="layout-dashboard"></i><span>Home</span></button>
-      <button class="nav-btn" data-view="activity"><i data-lucide="receipt-text"></i><span>Activity</span></button>
-      <button class="nav-btn" data-view="stats"><i data-lucide="pie-chart"></i><span>Stats</span></button>
-    </nav>
   </div>
 
-  <!-- ============ EXPENSE MODAL (add / edit) ============ -->
-  <div id="modal-expense" class="modal hidden">
-    <div class="modal-backdrop" data-close></div>
-    <div class="sheet animate-up">
-      <div class="sheet-handle"></div>
-      <div class="sheet-head">
-        <h2 id="expense-modal-title">Add expense</h2>
-        <button class="icon-btn" data-close><i data-lucide="x"></i></button>
-      </div>
+  <script>
+    // Greeting
+    const h = new Date().getHours();
+    document.getElementById('hello').textContent =
+      h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 
-      <form id="expense-form" autocomplete="off">
-        <input type="hidden" id="exp-id" />
+    // Expenses: show who is signed in on this device
+    try {
+      const u = localStorage.getItem('fs_user');
+      if (u) document.getElementById('status-expenses').textContent = 'Signed in as ' + u;
+    } catch (e) {}
 
-        <div class="field-row">
-          <div class="field grow">
-            <label>Description</label>
-            <input id="exp-desc" type="text" maxlength="120" placeholder="e.g. Groceries at DMart" required />
-          </div>
-        </div>
+    // Aligners: show live wear status
+    try {
+      const s = JSON.parse(localStorage.getItem('al_state') || 'null');
+      const el = document.getElementById('status-aligners');
+      if (s && s.set) {
+        const open = (s.breaks || []).find(b => !b.end);
+        const day = Math.floor((startOfDay(Date.now()) - s.set.start) / 864e5) + 1;
+        if (open) {
+          const mins = Math.floor((Date.now() - open.start) / 60000);
+          el.textContent = `Set ${s.set.number} · On break ${mins < 60 ? mins + 'm' : Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm'}`;
+          el.className = 'status off';
+        } else {
+          el.textContent = `Set ${s.set.number} · Day ${Math.max(day, 1)} · Wearing`;
+          el.className = 'status on';
+        }
+      }
+    } catch (e) {}
 
-        <div class="field-row">
-          <div class="field grow">
-            <label>Amount</label>
-            <div class="amount-input">
-              <span id="exp-currency">₹</span>
-              <input id="exp-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required />
-            </div>
-          </div>
-          <div class="field">
-            <label>Date</label>
-            <input id="exp-date" type="date" required />
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Category</label>
-          <div id="exp-categories" class="category-grid"></div>
-        </div>
-
-        <div class="field">
-          <label>Paid by</label>
-          <select id="exp-paidby" required></select>
-        </div>
-
-        <div class="field">
-          <label>Split</label>
-          <div class="split-tabs" id="split-tabs">
-            <button type="button" class="split-tab active" data-mode="equal">Equally</button>
-            <button type="button" class="split-tab" data-mode="unequal">Amounts</button>
-            <button type="button" class="split-tab" data-mode="percent">%</button>
-            <button type="button" class="split-tab" data-mode="shares">Shares</button>
-          </div>
-          <div id="split-rows" class="split-rows"></div>
-          <p id="split-summary" class="split-summary"></p>
-        </div>
-
-        <div class="field">
-          <label>Notes <span class="muted">(optional)</span></label>
-          <input id="exp-notes" type="text" maxlength="300" placeholder="Add a note" />
-        </div>
-
-        <div class="sheet-actions">
-          <button type="button" id="btn-delete-expense" class="btn btn-danger hidden"><i data-lucide="trash-2"></i> Delete</button>
-          <button type="submit" id="btn-save-expense" class="btn btn-primary grow">Save expense</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ============ SETTLE UP MODAL ============ -->
-  <div id="modal-settle" class="modal hidden">
-    <div class="modal-backdrop" data-close></div>
-    <div class="sheet animate-up">
-      <div class="sheet-handle"></div>
-      <div class="sheet-head">
-        <h2>Settle up</h2>
-        <button class="icon-btn" data-close><i data-lucide="x"></i></button>
-      </div>
-
-      <form id="settle-form" autocomplete="off">
-        <div class="settle-direction">
-          <div class="field grow">
-            <label>From (payer)</label>
-            <select id="settle-from"></select>
-          </div>
-          <div class="settle-arrow"><i data-lucide="arrow-right"></i></div>
-          <div class="field grow">
-            <label>To (receiver)</label>
-            <select id="settle-to"></select>
-          </div>
-        </div>
-
-        <div id="settle-suggestions" class="settle-suggestions"></div>
-
-        <div class="field-row">
-          <div class="field grow">
-            <label>Amount</label>
-            <div class="amount-input">
-              <span id="settle-currency">₹</span>
-              <input id="settle-amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required />
-            </div>
-          </div>
-          <div class="field">
-            <label>Date</label>
-            <input id="settle-date" type="date" required />
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Note <span class="muted">(optional)</span></label>
-          <input id="settle-notes" type="text" maxlength="300" placeholder="e.g. UPI transfer" />
-        </div>
-
-        <div class="sheet-actions">
-          <button type="submit" class="btn btn-primary grow"><i data-lucide="handshake"></i> Record payment</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ============ EXPENSE DETAIL MODAL ============ -->
-  <div id="modal-detail" class="modal hidden">
-    <div class="modal-backdrop" data-close></div>
-    <div class="sheet animate-up">
-      <div class="sheet-handle"></div>
-      <div class="sheet-head">
-        <h2>Details</h2>
-        <button class="icon-btn" data-close><i data-lucide="x"></i></button>
-      </div>
-      <div id="detail-body"></div>
-      <div class="sheet-actions">
-        <button id="btn-detail-edit" class="btn btn-outline grow"><i data-lucide="pencil"></i> Edit</button>
-        <button id="btn-detail-delete" class="btn btn-danger grow"><i data-lucide="trash-2"></i> Delete</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="app.js"></script>
+    function startOfDay(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  </script>
 </body>
 </html>
